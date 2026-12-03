@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { requestId } from "hono/request-id";
 import { pinoLogger, type PinoLogger } from "hono-pino";
 import type { Config } from "./config";
@@ -20,6 +21,9 @@ export function createApp(config: Config, logger = createLogger(config)) {
       },
     }),
   );
+
+  // Lets the frontend (a different origin) call the API from the browser.
+  app.use("/api/*", cors({ origin: config.CORS_ORIGIN, allowMethods: ["GET", "POST"], allowHeaders: ["Content-Type"] }));
 
   app.get("/api/v1/health", (c) => c.json({ status: "ok" }));
   app.route("/api/v1/extract/application", extractApplicationRoute(config));

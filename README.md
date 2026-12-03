@@ -13,7 +13,7 @@ bun test
 bun run typecheck
 ```
 
-Env (all optional): `NODE_ENV` (`production` default: JSON logs; `development`: readable logs, set by `bun run dev`), `PORT` (3000), `MAX_FILE_MB` (20), `LOG_LEVEL` (`debug` | `info` | `warn` | `error` | `silent`).
+Env (all optional): `NODE_ENV` (`production` default: JSON logs; `development`: readable logs, set by `bun run dev`), `PORT` (3000), `MAX_FILE_MB` (20), `LOG_LEVEL` (`debug` | `info` | `warn` | `error` | `silent`), `CORS_ORIGIN` (`http://localhost:3001`: comma-separated browser origins allowed to call the API, e.g. the frontend).
 
 Logs are JSON lines (pino) with a request id, method, path, status, response time and error code. They never include bodies or extracted values. SIGINT/SIGTERM let in-flight requests finish before exit.
 

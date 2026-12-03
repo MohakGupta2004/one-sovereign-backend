@@ -19,7 +19,7 @@
 
 - [x] 3.1 Implement `loadPdf(bytes)` in `src/pdf/load-pdf.ts` (`unpdf` `getDocumentProxy`, `getAnnotations()` not `getFieldObjects()`, `pdf.loadingTask.destroy()` in a `finally`) returning normalised pages. Throw `ParseError` for corrupt or encrypted files. Verify with unit tests on a pdf-lib PDF with one field and one line of text, and on a corrupt buffer
 - [x] 3.2 Implement the widget reader and text reader in `src/pdf/read-fields.ts` per design §4. Verify with unit tests on in-memory pages: value inside box, value 3 pt below box, static label inside box ignored, two lines joined, widget source chosen when any widget has a value
-- [x] 3.3 Implement flattened declaration-mark placement per design §6. Verify with unit tests: mark on row, mark ~7 pt off (between rows) → ambiguous + warning, marks in both columns → ambiguous, no mark → unanswered, `✔` and `X` both accepted
+- [x] 3.3 Implement flattened declaration-mark placement per design §6. Verify with unit tests: mark on row, mark resting on its box edge → that row, mark ~7 pt off (between rows, touching two boxes) → ambiguous + warning, marks in both columns → ambiguous, no mark → unanswered, `✔` and `X` both accepted
 
 ## 4. V2.1 form template and extraction service
 

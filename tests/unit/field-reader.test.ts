@@ -75,6 +75,22 @@ test("mark about 7 pt off, between rows, is ambiguous", () => {
   expect(values.declaration2).toBe("ambiguous");
 });
 
+test("mark resting on the bottom edge of its box counts for that row", () => {
+  // Like real flattened forms: the X's baseline sits below row 2's box, its top inside it (about 2 pt),
+  // and it touches no other box. Its centre is 5.6 pt off row 2, too far for the centre rule alone.
+  const edge: PageText = { str: "X", x: 507, y: 386.6 - 4.5, width: 5, height: 9 };
+  const values = new FieldReader(DECLARATIONS, []).readTexts(textPage([edge]));
+  expect(values).toEqual({ declaration1: null, declaration2: "no", declaration3: null });
+});
+
+test("mark touching two boxes falls back to the nearest-row rule", () => {
+  // Centred in the gap between rows 1 and 2, the glyph overlaps both boxes.
+  const between: PageText = { str: "X", x: 507, y: 397.6 - 9 * 0.35, width: 5, height: 9 };
+  const values = new FieldReader(DECLARATIONS, []).readTexts(textPage([between]));
+  expect(values.declaration1).toBe("ambiguous");
+  expect(values.declaration2).toBe(null);
+});
+
 test("marks in both columns are ambiguous", () => {
   const values = new FieldReader(DECLARATIONS, []).readTexts(textPage([mark("no", 1), mark("yes", 1)]));
   expect(values.declaration1).toBe("ambiguous");

@@ -149,7 +149,7 @@ The system SHALL return one company for each company row with a name, and one pr
 - **THEN** `other_liabilities_total` is `0`
 
 ### Requirement: Declaration answers
-The system SHALL read a Yes or No answer for each of the 8 declaration questions. On a flattened form, a mark (such as `X` or a tick) SHALL count for the nearest row only when it is clearly closer to that row than to the next one. A question with no mark, with both Yes and No marked, or with a mark between rows SHALL be left unanswered and SHALL add a warning naming the question.
+The system SHALL read a Yes or No answer for each of the 8 declaration questions. On a flattened form, a mark (such as `X` or a tick) SHALL count for a row when it overlaps that row's box and no other box, or otherwise for the nearest row only when it is clearly closer to that row than to the next one. A question with no mark, with both Yes and No marked, or with a mark between rows SHALL be left unanswered and SHALL add a warning naming the question.
 
 #### Scenario: Clear answer
 - **WHEN** a mark sits inside the No box of the bankruptcy question
@@ -159,6 +159,11 @@ The system SHALL read a Yes or No answer for each of the 8 declaration questions
 - **WHEN** the guarantor question has no mark
 - **THEN** no red flag is raised for it
 - **AND** `warnings` contains a message that the guarantor question is unanswered
+
+#### Scenario: Mark resting on the box edge
+- **WHEN** a typed `X` on a flattened form sits on the bottom edge of the guarantor question's No box, overlapping that box and no other
+- **THEN** the guarantor answer is No
+- **AND** no warning is added for that question
 
 #### Scenario: Ambiguous mark
 - **WHEN** a hand-placed mark on a flattened form sits about halfway between two question rows

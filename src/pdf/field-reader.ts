@@ -16,6 +16,11 @@ const WORD_GAP = 1;
 const MARK_CHARACTERS = ["X", "x", "✔", "✓", "✗", "✘"];
 // A glyph's visual middle sits about a third of the font size above its baseline.
 const MARK_CENTRE_SHARE = 0.35;
+// An X or tick reaches from its baseline to about cap height.
+const MARK_TOP_SHARE = 0.72;
+// A mark that overlaps exactly one row's box by at least this much belongs to that row,
+// even when it sits low or high in the box (typed marks often rest on the box's edge).
+const MIN_BOX_OVERLAP = 1;
 // A mark belongs to a row only if it is within this share of the row pitch...
 const MAX_ROW_DISTANCE_SHARE = 0.4;
 // ...and at least this many points closer to it than to the next row.
@@ -192,6 +197,15 @@ export class FieldReader {
       const column = this.findColumn(text);
       if (!column) continue;
 
+      // First: the box the mark actually touches, the way a person reads it.
+      const touchedRow = this.findTouchedRow(text, column);
+      if (touchedRow !== null) {
+        if (column === "yes") yesMarks[touchedRow] = true;
+        else noMarks[touchedRow] = true;
+        continue;
+      }
+
+      // Otherwise (touching no box, or two): nearest row centre, and only when clearly nearest.
       const markY = text.y + text.height * MARK_CENTRE_SHARE;
       const distances = rowCentres.map((centre) => Math.abs(centre - markY));
       const nearest = this.indexOfSmallest(distances);
@@ -221,6 +235,24 @@ export class FieldReader {
       answers[number] = ambiguous[i] ? "ambiguous" : this.toAnswer(yesMarks[i], noMarks[i]);
     }
     return answers;
+  }
+
+  // The row whose box (in the mark's column) the mark's glyph overlaps, when that is exactly one box
+  // and the overlap is more than a graze. Null when it touches no box or more than one.
+  private findTouchedRow(text: PageText, column: "yes" | "no"): number | null {
+    const markBottom = text.y;
+    const markTop = text.y + text.height * MARK_TOP_SHARE;
+    let touched: number | null = null;
+    let touchedCount = 0;
+
+    for (let i = 0; i < this.declarations.length; i++) {
+      const rect = this.declarations[i][column].rect;
+      const overlap = Math.min(markTop, rect[3]) - Math.max(markBottom, rect[1]);
+      if (overlap <= 0) continue;
+      touchedCount++;
+      if (overlap >= MIN_BOX_OVERLAP) touched = i;
+    }
+    return touchedCount === 1 ? touched : null;
   }
 
   private findColumn(text: PageText): "yes" | "no" | null {

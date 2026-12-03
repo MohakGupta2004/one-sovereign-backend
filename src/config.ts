@@ -5,6 +5,11 @@ const ConfigSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   MAX_FILE_MB: z.coerce.number().positive().default(20),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error", "silent"]).default("info"),
+  // Browser origins allowed to call the API (comma-separated), e.g. the one-sovereign-frontend dev server.
+  CORS_ORIGIN: z
+    .string()
+    .default("http://localhost:3001")
+    .transform((value) => value.split(",").map((origin) => origin.trim()).filter(Boolean)),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;
