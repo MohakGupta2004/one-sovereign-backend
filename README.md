@@ -1,4 +1,4 @@
-# onesovereign-engine
+# one-sovereign-backend
 
 HTTP service that turns one **Freedom Capital Application Form V2.1** PDF (4 pages, fillable or printed flat) into a small JSON: applicants, companies, properties with mortgages, other asset and liability totals, declaration red flags, and a combined net worth computed in code.
 
@@ -40,14 +40,32 @@ curl -s -X POST http://localhost:3000/api/v1/extract/application \
 {
   "document_type": "application",
   "data": {
-    "applicants": [{ "full_name": "John Doe", "role": "primary", "date_of_birth": "1980-05-14", "employer": "ABC Ltd", "gross_annual_income": 95000 }],
+    "applicants": [
+      {
+        "full_name": "John Doe",
+        "role": "primary",
+        "date_of_birth": "1980-05-14",
+        "employer": "ABC Ltd",
+        "gross_annual_income": 95000
+      }
+    ],
     "companies": [{ "name": "1234567 BC Ltd", "value": 250000 }],
-    "properties_owned": [{ "address": "456 Oak Ave, Surrey, BC", "value": 1200000, "mortgages": [{ "balance": 600000, "lender": null }] }],
+    "properties_owned": [
+      {
+        "address": "456 Oak Ave, Surrey, BC",
+        "value": 1200000,
+        "mortgages": [{ "balance": 600000, "lender": null }]
+      }
+    ],
     "other_assets_total": 128000,
     "other_liabilities_total": 18000,
     "declarations_red_flags": ["Has gone through bankruptcy"]
   },
-  "net_worth": { "value": 960000, "total_assets": 1578000, "total_liabilities": 618000 },
+  "net_worth": {
+    "value": 960000,
+    "total_assets": 1578000,
+    "total_liabilities": 618000
+  },
   "warnings": []
 }
 ```
@@ -56,15 +74,15 @@ curl -s -X POST http://localhost:3000/api/v1/extract/application \
 
 **Failures** always have `{ "error": { "code", "message" } }`:
 
-| Status | Code | When |
-|---|---|---|
-| 400 | `missing_file` | Empty body |
-| 400 | `invalid_file_type` | Body does not start with `%PDF-` (also multipart bodies) |
-| 413 | `file_too_large` | Body over `MAX_FILE_MB` |
-| 422 | `could_not_parse` | Corrupt, encrypted or scanned PDF, or not a V2.1 layout |
-| 422 | `no_applicant_found` | No applicant name on the form |
-| 422 | `net_worth_incomplete` | A needed value is missing or unreadable. Also returns `error.missing_inputs` (paths such as `properties_owned[0].value`), the partial `data` and `warnings` |
-| 500 | `internal_error` | Bug |
+| Status | Code                   | When                                                                                                                                                        |
+| ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `missing_file`         | Empty body                                                                                                                                                  |
+| 400    | `invalid_file_type`    | Body does not start with `%PDF-` (also multipart bodies)                                                                                                    |
+| 413    | `file_too_large`       | Body over `MAX_FILE_MB`                                                                                                                                     |
+| 422    | `could_not_parse`      | Corrupt, encrypted or scanned PDF, or not a V2.1 layout                                                                                                     |
+| 422    | `no_applicant_found`   | No applicant name on the form                                                                                                                               |
+| 422    | `net_worth_incomplete` | A needed value is missing or unreadable. Also returns `error.missing_inputs` (paths such as `properties_owned[0].value`), the partial `data` and `warnings` |
+| 500    | `internal_error`       | Bug                                                                                                                                                         |
 
 ### `GET /api/v1/health`
 
