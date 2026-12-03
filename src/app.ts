@@ -1,0 +1,33 @@
+import { Hono } from "hono";
+import { requestId } from "hono/request-id";
+import { pinoLogger, type PinoLogger } from "hono-pino";
+import type { Config } from "./config";
+import { createLogger } from "./logger";
+import { extractApplicationRoute } from "./routes/extract-application";
+
+export function createApp(config: Config, logger = createLogger(config)) {
+  const app = new Hono<{ Variables: { logger: PinoLogger } }>();
+
+  // Structured request logs. Only method, path, status, time and error code: never bodies or values.
+  app.use(requestId());
+  app.use(
+    pinoLogger({
+      pino: logger,
+      http: {
+        onReqBindings: (c) => ({ req: { method: c.req.method, path: c.req.path } }),
+        onResBindings: (c) => ({ res: { status: c.res.status } }),
+        onResMessage: () => "request completed",
+      },
+    }),
+  );
+
+  app.get("/api/v1/health", (c) => c.json({ status: "ok" }));
+  app.route("/api/v1/extract/application", extractApplicationRoute(config));
+
+  app.onError((error, c) => {
+    c.var.logger.error({ error_code: "internal_error", error_name: error.name }, "unhandled error");
+    return c.json({ error: { code: "internal_error", message: "Something went wrong while processing the request." } }, 500);
+  });
+
+  return app;
+}

@@ -1,0 +1,75 @@
+# onesovereign-engine
+
+HTTP service that turns one **Freedom Capital Application Form V2.1** PDF (4 pages, fillable or printed flat) into a small JSON: applicants, companies, properties with mortgages, other asset and liability totals, declaration red flags, and a combined net worth computed in code.
+
+Files are never stored, and extracted values are never logged.
+
+## Run
+
+```sh
+bun install
+bun run dev        # http://localhost:3000
+bun test
+bun run typecheck
+```
+
+Env (all optional): `NODE_ENV` (`production` default: JSON logs; `development`: readable logs, set by `bun run dev`), `PORT` (3000), `MAX_FILE_MB` (20), `LOG_LEVEL` (`debug` | `info` | `warn` | `error` | `silent`).
+
+Logs are JSON lines (pino) with a request id, method, path, status, response time and error code. They never include bodies or extracted values. SIGINT/SIGTERM let in-flight requests finish before exit.
+
+## API
+
+### `POST /api/v1/extract/application`
+
+The request body is the raw PDF bytes. No multipart, no JSON wrapper.
+
+**Postman:** Body tab → **binary** → select the PDF → Send.
+
+**curl:**
+
+```sh
+bun run write-test-pdf   # writes synthetic John Doe PDFs into tests/fixtures/
+curl -s -X POST http://localhost:3000/api/v1/extract/application \
+  --data-binary @tests/fixtures/john-doe-flattened.pdf \
+  -H "Content-Type: application/pdf"
+```
+
+**200 success:**
+
+```json
+{
+  "document_type": "application",
+  "data": {
+    "applicants": [{ "full_name": "John Doe", "role": "primary", "date_of_birth": "1980-05-14", "employer": "ABC Ltd", "gross_annual_income": 95000 }],
+    "companies": [{ "name": "1234567 BC Ltd", "value": 250000 }],
+    "properties_owned": [{ "address": "456 Oak Ave, Surrey, BC", "value": 1200000, "mortgages": [{ "balance": 600000, "lender": null }] }],
+    "other_assets_total": 128000,
+    "other_liabilities_total": 18000,
+    "declarations_red_flags": ["Has gone through bankruptcy"]
+  },
+  "net_worth": { "value": 960000, "total_assets": 1578000, "total_liabilities": 618000 },
+  "warnings": []
+}
+```
+
+`warnings` lists things a person must check: unreadable dates or income, unanswered or ambiguous declarations, vehicle loans with no balance on the form, and free-text "more" boxes.
+
+**Failures** always have `{ "error": { "code", "message" } }`:
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `missing_file` | Empty body |
+| 400 | `invalid_file_type` | Body does not start with `%PDF-` (also multipart bodies) |
+| 413 | `file_too_large` | Body over `MAX_FILE_MB` |
+| 422 | `could_not_parse` | Corrupt, encrypted or scanned PDF, or not a V2.1 layout |
+| 422 | `no_applicant_found` | No applicant name on the form |
+| 422 | `net_worth_incomplete` | A needed value is missing or unreadable. Also returns `error.missing_inputs` (paths such as `properties_owned[0].value`), the partial `data` and `warnings` |
+| 500 | `internal_error` | Bug |
+
+### `GET /api/v1/health`
+
+`{"status":"ok"}`
+
+## Checking real samples (local only)
+
+Put real application PDFs in `samples/application/` (gitignored) with a hand-written `<name>.expected.json` next to each (the full `extractApplication` result). `bun run check-samples` prints matching files or the differing field paths, never values.
