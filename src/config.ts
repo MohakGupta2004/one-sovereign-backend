@@ -5,6 +5,12 @@ const ConfigSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   MAX_FILE_MB: z.coerce.number().positive().default(20),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error", "silent"]).default("info"),
+  // Optional so the app starts without it; the AI routes then answer 503.
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  TEXT_MODEL: z.string().default("gpt-5-nano"),
+  VISION_MODEL: z.string().default("gpt-5-mini"),
+  // "auto" means low detail on gpt-5-mini, so default to high.
+  VISION_DETAIL: z.enum(["auto", "low", "high"]).default("high"),
   // Browser origins allowed to call the API (comma-separated), e.g. the one-sovereign-frontend dev server.
   CORS_ORIGIN: z
     .string()
