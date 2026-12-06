@@ -7,11 +7,17 @@ import type { DocTypeConfig } from "./doc-types/types";
 
 export type FileKind = "pdf" | "xlsx";
 
+const MAX_ALL_PAGES = 20;
+const MIN_DUPLICATE_TEXT_LENGTH = 20;
+
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 export type ExtractMeta = {
   input: FileKind;
   pages_sent: number[];
+  skipped_pages: number[];
+  // Pages cut by the page limit (only for allPages types). A person must check these.
+  dropped_pages: number[];
   image_pages: number[];
   models: { text: string; vision: string | null };
   usage: { text: Usage; vision: Usage | null };
@@ -40,21 +46,22 @@ export class AiExtractor {
   async extract(bytes: Uint8Array, kind: FileKind = "pdf"): Promise<ExtractOutput> {
     if (kind === "xlsx") return this.extractSpreadsheet(bytes);
 
-    const allPages = await this.inspector.inspect(bytes);
-    const pages = allPages.slice(0, this.docType.maxPages);
+    const inspectedPages = await this.inspector.inspect(bytes);
+    const { pages, skippedPages, droppedPages } = this.pickPages(inspectedPages);
 
     const imageNumbers: number[] = [];
     for (const page of pages) {
       if (page.needsVision) imageNumbers.push(page.number);
     }
 
-    const firstOutput = await this.runPages(bytes, pages, imageNumbers);
+    const firstOutput = await this.runPages(bytes, pages, skippedPages, droppedPages, imageNumbers);
     // Text-only pass has warnings: the layout may be lost in the text, so retry once with every page as an image.
-    const canRetryWithVision = firstOutput.warnings.length > 0 && imageNumbers.length === 0;
+    const canRetryWithVision =
+      !this.docType.skipVisionRetry && firstOutput.warnings.length > 0 && imageNumbers.length === 0;
     if (!canRetryWithVision) return firstOutput;
 
     const allNumbers = pages.map((page) => page.number);
-    const retryOutput = await this.runPages(bytes, pages, allNumbers);
+    const retryOutput = await this.runPages(bytes, pages, skippedPages, droppedPages, allNumbers);
     retryOutput.meta.usage.text = addUsage(firstOutput.meta.usage.text, retryOutput.meta.usage.text);
 
     if (retryOutput.warnings.length <= firstOutput.warnings.length) return retryOutput;
@@ -65,7 +72,13 @@ export class AiExtractor {
   }
 
   // Vision on the given pages (if any), then the text model on page text plus those findings.
-  private async runPages(bytes: Uint8Array, pages: InspectedPage[], imageNumbers: number[]): Promise<ExtractOutput> {
+  private async runPages(
+    bytes: Uint8Array,
+    pages: InspectedPage[],
+    skippedPages: number[],
+    droppedPages: number[],
+    imageNumbers: number[],
+  ): Promise<ExtractOutput> {
     let imageFindings: unknown = null;
     let visionUsage: Usage | null = null;
     if (imageNumbers.length > 0) {
@@ -90,6 +103,9 @@ export class AiExtractor {
     );
 
     const warnings = this.runCheck(textResult.data);
+    if (droppedPages.length > 0) {
+      warnings.push(`Pages ${droppedPages.join(", ")} were not read because of the ${MAX_ALL_PAGES}-page limit.`);
+    }
     return {
       data: textResult.data,
       warnings,
@@ -97,11 +113,48 @@ export class AiExtractor {
       meta: {
         input: "pdf",
         pages_sent: pages.map((page) => page.number),
+        skipped_pages: skippedPages,
+        dropped_pages: droppedPages,
         image_pages: imageNumbers,
         models: { text: this.config.TEXT_MODEL, vision: imageNumbers.length > 0 ? this.config.VISION_MODEL : null },
         usage: { text: textResult.usage, vision: visionUsage },
       },
     };
+  }
+
+  // Chooses which pages to send. Default: the first maxPages.
+  // allPages: remove repeats first, then apply the hard cap, and report what the cap cut off.
+  private pickPages(inspectedPages: InspectedPage[]): { pages: InspectedPage[]; skippedPages: number[]; droppedPages: number[] } {
+    if (!this.docType.allPages) {
+      return { pages: inspectedPages.slice(0, this.docType.maxPages), skippedPages: [], droppedPages: [] };
+    }
+
+    const keptPages: InspectedPage[] = [];
+    const skippedPages: number[] = [];
+    for (const page of inspectedPages) {
+      if (this.docType.skipDuplicatePages && this.isDuplicate(page, keptPages)) {
+        skippedPages.push(page.number);
+      } else {
+        keptPages.push(page);
+      }
+    }
+
+    const pages = keptPages.slice(0, MAX_ALL_PAGES);
+    const droppedPages: number[] = [];
+    for (const page of keptPages.slice(MAX_ALL_PAGES)) {
+      droppedPages.push(page.number);
+    }
+    return { pages, skippedPages, droppedPages };
+  }
+
+  // Pages with little or no text are never duplicates: scans have no text to compare.
+  private isDuplicate(page: InspectedPage, keptPages: InspectedPage[]): boolean {
+    const text = page.text.trim();
+    if (text.length < MIN_DUPLICATE_TEXT_LENGTH) return false;
+    for (const kept of keptPages) {
+      if (kept.text.trim() === text) return true;
+    }
+    return false;
   }
 
   // A spreadsheet goes straight to the text model as a file: no page inspect, cap or vision.
@@ -122,6 +175,8 @@ export class AiExtractor {
       meta: {
         input: "xlsx",
         pages_sent: [],
+        skipped_pages: [],
+        dropped_pages: [],
         image_pages: [],
         models: { text: this.config.TEXT_MODEL, vision: null },
         usage: { text: result.usage, vision: null },

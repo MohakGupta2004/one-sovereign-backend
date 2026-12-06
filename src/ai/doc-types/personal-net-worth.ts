@@ -39,6 +39,19 @@ type PersonalNetWorth = z.infer<typeof PersonalNetWorthSchema>;
 
 const TOTAL_TOLERANCE = 1;
 
+// A Total line returned as a row either says "total" or equals the stated total.
+// With only one row, equal to the total is normal (one mortgage), so equality needs 2+ rows.
+function looksLikeTotalRow(
+  description: string | null,
+  amount: number | null,
+  statedTotal: number | null,
+  rowCount: number,
+): boolean {
+  if (description !== null && description.toLowerCase().includes("total")) return true;
+  if (rowCount < 2) return false;
+  return amount !== null && statedTotal !== null && amount === statedTotal;
+}
+
 function checkPersonalNetWorth(data: unknown): string[] {
   const statement = data as PersonalNetWorth;
   const warnings: string[] = [];
@@ -56,6 +69,9 @@ function checkPersonalNetWorth(data: unknown): string[] {
   let assetSum = 0;
   for (const asset of statement.assets) {
     assetSum += asset.value || 0;
+    if (looksLikeTotalRow(asset.description, asset.value, statement.stated_total_assets, statement.assets.length)) {
+      warnings.push(`Asset row "${asset.description}" looks like a total row, not a real asset.`);
+    }
   }
   if (statement.stated_total_assets !== null && Math.abs(assetSum - statement.stated_total_assets) > TOTAL_TOLERANCE) {
     warnings.push(`Asset values add up to ${assetSum}, but the stated total assets is ${statement.stated_total_assets}.`);
@@ -64,6 +80,9 @@ function checkPersonalNetWorth(data: unknown): string[] {
   let liabilitySum = 0;
   for (const liability of statement.liabilities) {
     liabilitySum += liability.loan_amount || 0;
+    if (looksLikeTotalRow(liability.description, liability.loan_amount, statement.stated_total_liabilities, statement.liabilities.length)) {
+      warnings.push(`Liability row "${liability.description}" looks like a total row, not a real liability.`);
+    }
   }
   if (
     statement.stated_total_liabilities !== null &&
@@ -102,7 +121,7 @@ export const personalNetWorthConfig: DocTypeConfig = {
     "Return every asset row and every liability row, one item per row. " +
     "Copy each row exactly. Keep the '% owned' and 'Annual Net Income' columns separate from 'Value'. " +
     "percent_owned is a number from 0 to 100 (100.00% is 100, not 1); use null when the % owned cell is empty. " +
-    "Total, subtotal and net worth lines are never rows: put them only in the stated total fields. " +
+    "Never return a Total, Sub-total or Net Worth row as an asset or liability row; put printed totals only in the stated_* fields. " +
     "Copy the totals as printed and never calculate them; use null if a total is not printed. " +
     "statement_date is only a date printed in the DATE field; if that field is empty return JSON null (not the text 'null'), never today's date. " +
     "Ignore SIN numbers. " +

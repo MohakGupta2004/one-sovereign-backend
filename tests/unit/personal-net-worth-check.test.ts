@@ -55,3 +55,18 @@ test("no people and no assets: warns that nothing was found", () => {
   expect(warnings.join(" ")).toContain("No people");
   expect(warnings.join(" ")).toContain("No asset rows");
 });
+
+test("an asset row equal to the stated total gives a warning", () => {
+  const assets = [
+    { description: "House", percent_owned: 100, value: 500000, annual_net_income: null },
+    { description: "Total", percent_owned: null, value: 520000, annual_net_income: null },
+  ];
+  const warnings = check(makeData({ assets, stated_total_assets: 520000 }));
+  expect(warnings.some((warning) => warning.includes("looks like a total row"))).toBe(true);
+});
+
+test("a liability row with total in its description gives a warning", () => {
+  const liabilities = [{ description: "Total liabilities", loan_amount: 1, monthly_payment: null }];
+  const warnings = check(makeData({ liabilities, stated_total_liabilities: 1 }));
+  expect(warnings.some((warning) => warning.includes("Liability row"))).toBe(true);
+});
