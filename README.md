@@ -84,6 +84,22 @@ curl -s -X POST http://localhost:3000/api/v1/extract/application \
 | 422    | `net_worth_incomplete` | A needed value is missing or unreadable. Also returns `error.missing_inputs` (paths such as `properties_owned[0].value`), the partial `data` and `warnings` |
 | 500    | `internal_error`       | Bug                                                                                                                                                         |
 
+### `POST /api/v1/extract/:docType?case_id=<id>`
+
+AI retrieval for other document types. Body is the raw PDF bytes (same rules as the application route). Supported `docType`: `credit-bureau`.
+
+Pipeline: pages with any image, or with garbled/near-empty text (custom-font PDFs), go to the vision model as a small PDF, then the page text (SINs masked) plus those findings go to the text model. Only the first `maxPages` pages of each type are used. The result is returned and also kept in memory (lost on restart; use `bun run start`, not `dev`, when you want to list results).
+
+Errors: `missing_case_id` 400, `missing_file` 400, `invalid_file_type` 400, `unknown_document_type` 404, `file_too_large` 413, `could_not_parse` 422, `ai_failed` 502, `ai_not_configured` 503.
+
+### `GET /api/v1/results?case_id=<id>`
+
+Lists stored AI results, optionally for one case.
+
+Env vars (put them in `.env`): `OPENAI_API_KEY` (optional, AI routes answer 503 without it), `TEXT_MODEL` (default `gpt-5-nano`), `VISION_MODEL` (default `gpt-5-mini`), `VISION_DETAIL` (`auto|low|high`, default `high`).
+
+Run a type over local samples: `bun run ai-samples credit-bureau` (reads `samples/credit-bureau/train` and `/test`, writes `samples/output/`).
+
 ### `GET /api/v1/health`
 
 `{"status":"ok"}`

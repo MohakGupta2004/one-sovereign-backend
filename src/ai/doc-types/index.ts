@@ -1,0 +1,7 @@
+import { creditBureauConfig } from "./credit-bureau";
+import type { DocTypeConfig } from "./types";
+
+// Doc types are added here one at a time.
+export const DOC_TYPES: Record<string, DocTypeConfig> = {
+  "credit-bureau": creditBureauConfig,
+};

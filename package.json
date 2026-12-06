@@ -9,13 +9,16 @@
     "typecheck": "tsc --noEmit",
     "make-fixtures": "bun scripts/make-fixtures.ts",
     "check-samples": "bun scripts/check-samples.ts",
-    "write-test-pdf": "bun scripts/write-test-pdf.ts"
+    "write-test-pdf": "bun scripts/write-test-pdf.ts",
+    "ai-samples": "bun scripts/run-ai-samples.ts"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "date-fns": "^4.4.0",
     "hono": "^4.13.23",
     "hono-pino": "^0.10.3",
     "microdiff": "^1.6.0",
+    "openai": "^7.71.0",
     "pino": "^10.4.0",
     "pino-pretty": "^13.2.0",
     "unpdf": "^2.2.3",
