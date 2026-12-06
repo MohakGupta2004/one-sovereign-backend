@@ -6,6 +6,16 @@ import { loadConfig } from "../../src/config";
 import { makeSimplePdf } from "../helpers/make-simple-pdf";
 
 const CB_DATA = { applicant_name: "Jane Roe", bureau: "Equifax", report_date: "2024-01-02", credit_score: 742 };
+const PNW_DATA = {
+  statement_date: "2024-03-01",
+  people: [{ name: "Jane Roe", role: "borrower", date_of_birth: null, address: null, employer: null, position: null, annual_income: null }],
+  assets: [{ description: "House", percent_owned: 100, value: 500, annual_net_income: null }],
+  liabilities: [],
+  stated_total_assets: 400,
+  stated_total_liabilities: null,
+  stated_net_worth: null,
+};
+const XLSX_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0]);
 const USAGE = { input_tokens: 10, output_tokens: 5 };
 
 type Calls = { text: string[]; file: number };
@@ -19,6 +29,10 @@ function makeFakeClient(calls: Calls): AiClient {
     async parseImages() {
       calls.file++;
       return { data: CB_DATA, usage: USAGE } as never;
+    },
+    async parseFile() {
+      calls.file++;
+      return { data: PNW_DATA, usage: USAGE } as never;
     },
   };
 }
@@ -124,6 +138,9 @@ test("502 ai_failed when the client throws, and nothing is stored", async () => 
     async parseImages() {
       throw new Error("secret document text");
     },
+    async parseFile() {
+      throw new Error("secret document text");
+    },
   };
   const app = makeApp(failing);
   const response = await post(app, "/api/v1/extract/credit-bureau?case_id=x", await makeSimplePdf(["a"]));
@@ -133,4 +150,39 @@ test("502 ai_failed when the client throws, and nothing is stored", async () => 
   expect(JSON.parse(text).error.code).toBe("ai_failed");
   const listed = await (await app.request("/api/v1/results")).json();
   expect(listed.results).toEqual([]);
+});
+
+test("xlsx body is accepted for personal-net-worth: file call, warnings returned and stored", async () => {
+  const calls: Calls = { text: [], file: 0 };
+  const app = makeApp(makeFakeClient(calls));
+
+  const response = await post(app, "/api/v1/extract/personal-net-worth?case_id=sgaan", XLSX_BYTES);
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(calls.file).toBe(1);
+  expect(calls.text).toEqual([]);
+  expect(body.meta.input).toBe("xlsx");
+  expect(body.meta.pages_sent).toEqual([]);
+  expect(body.meta.image_pages).toEqual([]);
+  expect(body.warnings).toHaveLength(1);
+  expect(body.warnings[0]).toContain("stated total assets");
+  expect(body.needs_review).toBe(true);
+
+  const listed = await (await app.request("/api/v1/results?case_id=sgaan")).json();
+  expect(listed.results[0].warnings).toEqual(body.warnings);
+  expect(listed.results[0].needs_review).toBe(true);
+});
+
+test("xlsx body is rejected for credit-bureau", async () => {
+  const app = makeApp(makeFakeClient({ text: [], file: 0 }));
+  const response = await post(app, "/api/v1/extract/credit-bureau?case_id=x", XLSX_BYTES);
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.code).toBe("invalid_file_type");
+});
+
+test("types without a check return empty warnings", async () => {
+  const app = makeApp(makeFakeClient({ text: [], file: 0 }));
+  const body = await (await post(app, "/api/v1/extract/credit-bureau?case_id=x", await makeSimplePdf(["a"]))).json();
+  expect(body.warnings).toEqual([]);
+  expect(body.needs_review).toBe(false);
 });

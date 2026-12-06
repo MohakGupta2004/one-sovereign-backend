@@ -86,11 +86,15 @@ curl -s -X POST http://localhost:3000/api/v1/extract/application \
 
 ### `POST /api/v1/extract/:docType?case_id=<id>`
 
-AI retrieval for other document types. Body is the raw PDF bytes (same rules as the application route). Supported `docType`: `credit-bureau`.
+AI retrieval for other document types. Body is the raw PDF bytes (same rules as the application route). Types that accept spreadsheets (`personal-net-worth`) also take the raw `.xlsx` file; it is sent to the text model as a file, with no page inspect or vision step. Supported `docType`: `credit-bureau`, `personal-net-worth`.
+
+The response and stored result also have `warnings` (string array): data-quality notes from a per-type check, e.g. for `personal-net-worth` when asset or liability rows do not add up to the stated totals, or the stated net worth is not assets minus liabilities. It is `[]` for types with no check. `needs_review` (boolean) is `true` whenever `warnings` is not empty: a person must look at that result before anyone relies on it. For `personal-net-worth` it is also set when no people or no asset rows were found, or when the statement prints no totals to check against. `meta.input` is `pdf` or `xlsx`.
+
+`personal-net-worth` returns the people on the statement (role `borrower`, `spouse` or `other`), the asset and liability rows, and the stated totals. It has no SIN field, so a SIN is never returned or stored. The `.xlsx` path sends the raw sheet (SIN included) to OpenAI because it cannot be masked first.
 
 Pipeline: pages with any image, or with garbled/near-empty text (custom-font PDFs), go to the vision model as a small PDF, then the page text (SINs masked) plus those findings go to the text model. Only the first `maxPages` pages of each type are used. The result is returned and also kept in memory (lost on restart; use `bun run start`, not `dev`, when you want to list results).
 
-Errors: `missing_case_id` 400, `missing_file` 400, `invalid_file_type` 400, `unknown_document_type` 404, `file_too_large` 413, `could_not_parse` 422, `ai_failed` 502, `ai_not_configured` 503.
+Errors: `missing_case_id` 400, `missing_file` 400, `invalid_file_type` 400 (not a PDF, or an xlsx sent to a type that does not accept it), `unknown_document_type` 404, `file_too_large` 413, `could_not_parse` 422, `ai_failed` 502, `ai_not_configured` 503.
 
 ### `GET /api/v1/results?case_id=<id>`
 
@@ -98,7 +102,7 @@ Lists stored AI results, optionally for one case.
 
 Env vars (put them in `.env`): `OPENAI_API_KEY` (optional, AI routes answer 503 without it), `TEXT_MODEL` (default `gpt-5-nano`), `VISION_MODEL` (default `gpt-5-mini`), `VISION_DETAIL` (`auto|low|high`, default `high`).
 
-Run a type over local samples: `bun run ai-samples credit-bureau` (reads `samples/credit-bureau/train` and `/test`, writes `samples/output/`).
+Run a type over local samples: `bun run ai-samples credit-bureau` (reads the PDFs, and the `.xlsx` files for types that accept them, in `samples/credit-bureau/train` and `/test`, writes `samples/output/`).
 
 ### `GET /api/v1/health`
 

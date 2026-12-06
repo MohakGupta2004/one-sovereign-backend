@@ -4,8 +4,8 @@ import { DOC_TYPES } from "../src/ai/doc-types";
 import { OpenAiClient } from "../src/ai/openai-client";
 import { loadConfig } from "../src/config";
 
-// Usage: bun scripts/run-ai-samples.ts <doc-type>
-// Runs every PDF in samples/<doc-type>/train and /test and writes JSON to samples/output/.
+// Usage: bun scripts/run-ai-samples.ts <doc-type> [train|test]
+// Runs every PDF (and xlsx, for types that accept it) in samples/<doc-type>/train and /test and writes JSON to samples/output/.
 const docTypeName = process.argv[2];
 const docType = DOC_TYPES[docTypeName];
 if (!docType) {
@@ -23,15 +23,22 @@ const extractor = new AiExtractor(new OpenAiClient(config.OPENAI_API_KEY), confi
 const outputDir = "samples/output";
 mkdirSync(outputDir, { recursive: true });
 
-for (const group of ["train", "test"]) {
+const onlyGroup = process.argv[3];
+const groups = onlyGroup ? [onlyGroup] : ["train", "test"];
+
+for (const group of groups) {
   const inputDir = `samples/${docTypeName}/${group}`;
   if (!existsSync(inputDir)) continue;
 
   for (const file of readdirSync(inputDir)) {
-    if (!file.toLowerCase().endsWith(".pdf")) continue;
+    const lowerName = file.toLowerCase();
+    const isPdf = lowerName.endsWith(".pdf");
+    const isXlsx = lowerName.endsWith(".xlsx");
+    if (!isPdf && !isXlsx) continue;
+    if (isXlsx && !docType.acceptsSpreadsheet) continue;
     const bytes = new Uint8Array(readFileSync(`${inputDir}/${file}`));
-    const output = await extractor.extract(bytes);
+    const output = await extractor.extract(bytes, isXlsx ? "xlsx" : "pdf");
     writeFileSync(`${outputDir}/${docTypeName}-${group}-${file}.json`, JSON.stringify(output, null, 2));
-    console.log(group, file, JSON.stringify(output.data), JSON.stringify(output.meta.usage));
+    console.log(group, file, JSON.stringify(output.data), `needs_review=${output.needs_review}`, JSON.stringify(output.warnings), JSON.stringify(output.meta.usage));
   }
 }
