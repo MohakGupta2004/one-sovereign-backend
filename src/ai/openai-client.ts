@@ -17,6 +17,14 @@ export type AiClient = {
     system: string,
     schema: S,
   ): Promise<AiResult<z.infer<S>>>;
+  parseFile<S extends z.ZodObject>(
+    model: string,
+    bytes: Uint8Array,
+    filename: string,
+    mimeType: string,
+    system: string,
+    schema: S,
+  ): Promise<AiResult<z.infer<S>>>;
 };
 
 export class OpenAiClient implements AiClient {
@@ -52,6 +60,32 @@ export class OpenAiClient implements AiClient {
       content.push({ type: "input_image", image_url: `data:image/png;base64,${base64}`, detail });
     }
     content.push({ type: "input_text", text: "Extract the fields from these pages." });
+
+    const response = await this.openai.responses.parse({
+      model,
+      reasoning: { effort: "minimal" },
+      input: [
+        { role: "system", content: system },
+        { role: "user", content },
+      ],
+      text: { format: zodTextFormat(schema, "result") },
+    });
+    return this.toResult<S>(response);
+  }
+
+  async parseFile<S extends z.ZodObject>(
+    model: string,
+    bytes: Uint8Array,
+    filename: string,
+    mimeType: string,
+    system: string,
+    schema: S,
+  ) {
+    const base64 = Buffer.from(bytes).toString("base64");
+    const content: ResponseInputContent[] = [
+      { type: "input_file", filename, file_data: `data:${mimeType};base64,${base64}` },
+      { type: "input_text", text: "Extract the fields from this file." },
+    ];
 
     const response = await this.openai.responses.parse({
       model,

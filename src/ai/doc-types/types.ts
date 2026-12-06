@@ -5,6 +5,10 @@ export type DocTypeConfig = {
   maxPages: number;
   systemPrompt: string;
   schema: z.ZodObject;
+  // PNW can also arrive as the raw .xlsx template.
+  acceptsSpreadsheet?: boolean;
+  // Data-quality check on the extracted data. Returns warnings for a person to review.
+  check?: (data: unknown) => string[];
 };
 
 // Shared rules every document prompt starts with.

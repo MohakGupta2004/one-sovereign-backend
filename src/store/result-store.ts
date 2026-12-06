@@ -4,6 +4,8 @@ export type StoredResult = {
   document_type: string;
   created_at: string;
   data: unknown;
+  warnings: string[];
+  needs_review: boolean;
   meta: unknown;
 };
 
