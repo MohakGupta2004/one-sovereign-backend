@@ -15,7 +15,12 @@ const PNW_DATA = {
   stated_total_liabilities: null,
   stated_net_worth: null,
 };
-const XLSX_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0]);
+// A zip signature plus an entry name is enough for the route to tell the kind.
+function fakeZip(entryName: string): Uint8Array {
+  return new TextEncoder().encode(`PK\x03\x04${entryName}`);
+}
+const XLSX_BYTES = fakeZip("xl/workbook.xml");
+const DOCX_BYTES = fakeZip("word/document.xml");
 const USAGE = { input_tokens: 10, output_tokens: 5 };
 
 type Calls = { text: string[]; file: number };
@@ -176,6 +181,35 @@ test("xlsx body is accepted for personal-net-worth: file call, warnings returned
 test("xlsx body is rejected for credit-bureau", async () => {
   const app = makeApp(makeFakeClient({ text: [], file: 0 }));
   const response = await post(app, "/api/v1/extract/credit-bureau?case_id=x", XLSX_BYTES);
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.code).toBe("invalid_file_type");
+});
+
+test("docx body is accepted for bio", async () => {
+  const bioData = { source_kind: "bio", people: [], companies: [] };
+  const mimeTypes: string[] = [];
+  const client = makeFakeClient({ text: [], file: 0 });
+  client.parseFile = async (_model, _bytes, _filename, mimeType) => {
+    mimeTypes.push(mimeType);
+    return { data: bioData, usage: USAGE } as never;
+  };
+
+  const response = await post(makeApp(client), "/api/v1/extract/bio?case_id=x", DOCX_BYTES);
+  expect(response.status).toBe(200);
+  expect((await response.json()).meta.input).toBe("docx");
+  expect(mimeTypes).toEqual(["application/vnd.openxmlformats-officedocument.wordprocessingml.document"]);
+});
+
+test("docx body is rejected for credit-bureau", async () => {
+  const app = makeApp(makeFakeClient({ text: [], file: 0 }));
+  const response = await post(app, "/api/v1/extract/credit-bureau?case_id=x", DOCX_BYTES);
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.code).toBe("invalid_file_type");
+});
+
+test("unknown zip is rejected", async () => {
+  const app = makeApp(makeFakeClient({ text: [], file: 0 }));
+  const response = await post(app, "/api/v1/extract/bio?case_id=x", fakeZip("other/file.txt"));
   expect(response.status).toBe(400);
   expect((await response.json()).error.code).toBe("invalid_file_type");
 });

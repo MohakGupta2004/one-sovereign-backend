@@ -109,7 +109,7 @@ function checkPersonalNetWorth(data: unknown): string[] {
 export const personalNetWorthConfig: DocTypeConfig = {
   type: "personal-net-worth",
   maxPages: 3,
-  acceptsSpreadsheet: true,
+  acceptsOfficeFiles: true,
   systemPrompt:
     "You read a Personal Net Worth Statement. Assets are on the left and liabilities are on the right. " +
     "The page text may mix the left and right columns together, so read each table separately: " +

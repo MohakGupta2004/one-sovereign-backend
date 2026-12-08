@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync, readFileSync } from "node:fs";
-import { AiExtractor } from "../src/ai/ai-extractor";
+import { AiExtractor, type FileKind } from "../src/ai/ai-extractor";
 import { DOC_TYPES } from "../src/ai/doc-types";
 import { OpenAiClient } from "../src/ai/openai-client";
 import { loadConfig } from "../src/config";
 
 // Usage: bun scripts/run-ai-samples.ts <doc-type> [train|test]
-// Runs every PDF (and xlsx, for types that accept it) in samples/<doc-type>/train and /test and writes JSON to samples/output/.
+// Runs every PDF (and docx or xlsx, for types that accept them) in samples/<doc-type>/train and /test and writes JSON to samples/output/.
 const docTypeName = process.argv[2];
 const docType = DOC_TYPES[docTypeName];
 if (!docType) {
@@ -32,12 +32,14 @@ for (const group of groups) {
 
   for (const file of readdirSync(inputDir)) {
     const lowerName = file.toLowerCase();
-    const isPdf = lowerName.endsWith(".pdf");
-    const isXlsx = lowerName.endsWith(".xlsx");
-    if (!isPdf && !isXlsx) continue;
-    if (isXlsx && !docType.acceptsSpreadsheet) continue;
+    let kind: FileKind;
+    if (lowerName.endsWith(".pdf")) kind = "pdf";
+    else if (lowerName.endsWith(".docx")) kind = "docx";
+    else if (lowerName.endsWith(".xlsx")) kind = "xlsx";
+    else continue;
+    if (kind !== "pdf" && !docType.acceptsOfficeFiles) continue;
     const bytes = new Uint8Array(readFileSync(`${inputDir}/${file}`));
-    const output = await extractor.extract(bytes, isXlsx ? "xlsx" : "pdf");
+    const output = await extractor.extract(bytes, kind);
     writeFileSync(
       `${outputDir}/${docTypeName}-${group}-${file}.${config.VISION_MODEL}.json`,
       JSON.stringify(output, null, 2),
