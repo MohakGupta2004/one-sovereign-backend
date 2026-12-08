@@ -80,3 +80,20 @@ test("no dropped pages: no warning", async () => {
   expect(output.meta.dropped_pages).toEqual([]);
   expect(output.warnings).toEqual([]);
 });
+
+test("warnWhenCut reports pages cut by maxPages and warns", async () => {
+  const pdf = await makeSimplePdf(TEXTS);
+  const output = await makeExtractor({ warnWhenCut: true }).extract(pdf);
+  expect(output.meta.pages_sent).toEqual([1, 2]);
+  expect(output.meta.dropped_pages).toEqual([3]);
+  expect(output.warnings).toHaveLength(1);
+  expect(output.warnings[0]).toContain("2-page");
+  expect(output.needs_review).toBe(true);
+});
+
+test("without warnWhenCut, pages cut by maxPages are not reported", async () => {
+  const pdf = await makeSimplePdf(TEXTS);
+  const output = await makeExtractor({}).extract(pdf);
+  expect(output.meta.dropped_pages).toEqual([]);
+  expect(output.warnings).toEqual([]);
+});

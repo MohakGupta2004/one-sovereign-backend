@@ -13,6 +13,8 @@ export type DocTypeConfig = {
   acceptsSpreadsheet?: boolean;
   // Never resend every page to vision when the check has warnings (saves cost).
   skipVisionRetry?: boolean;
+  // Report the pages cut by maxPages in meta.dropped_pages and add a warning.
+  warnWhenCut?: boolean;
   // Data-quality check on the extracted data. Returns warnings for a person to review.
   check?: (data: unknown) => string[];
 };
