@@ -1,6 +1,6 @@
 import type { Config } from "../config";
 import { renderPages } from "../pdf/page-renderer";
-import { isReadableText, PdfInspector, type InspectedPage } from "../pdf/pdf-inspector";
+import { isReadableText, PdfInspector, photoPages, type InspectedPage } from "../pdf/pdf-inspector";
 import { maskSin } from "./mask-sin";
 import type { AiClient, Usage } from "./openai-client";
 import type { DocTypeConfig } from "./doc-types/types";
@@ -47,21 +47,25 @@ export class AiExtractor {
     if (kind === "xlsx") return this.extractSpreadsheet(bytes);
 
     const inspectedPages = await this.inspector.inspect(bytes);
-    const { pages, skippedPages, droppedPages } = this.pickPages(inspectedPages);
+    // Found over all pages, so photo pages past the page limit are listed too.
+    let photoNumbers: number[] = [];
+    if (this.docType.separatePhotoPages) photoNumbers = photoPages(inspectedPages);
+    const contentPages = inspectedPages.filter((page) => !photoNumbers.includes(page.number));
+    const { pages, skippedPages, droppedPages } = this.pickPages(contentPages);
 
     const imageNumbers: number[] = [];
     for (const page of pages) {
-      if (page.needsVision) imageNumbers.push(page.number);
+      if (this.needsVision(page)) imageNumbers.push(page.number);
     }
 
-    const firstOutput = await this.runPages(bytes, pages, skippedPages, droppedPages, imageNumbers);
+    const firstOutput = await this.runPages(bytes, pages, skippedPages, droppedPages, imageNumbers, photoNumbers);
     // Text-only pass has warnings: the layout may be lost in the text, so retry once with every page as an image.
     const canRetryWithVision =
       !this.docType.skipVisionRetry && firstOutput.warnings.length > 0 && imageNumbers.length === 0;
     if (!canRetryWithVision) return firstOutput;
 
     const allNumbers = pages.map((page) => page.number);
-    const retryOutput = await this.runPages(bytes, pages, skippedPages, droppedPages, allNumbers);
+    const retryOutput = await this.runPages(bytes, pages, skippedPages, droppedPages, allNumbers, photoNumbers);
     retryOutput.meta.usage.text = addUsage(firstOutput.meta.usage.text, retryOutput.meta.usage.text);
 
     if (retryOutput.warnings.length <= firstOutput.warnings.length) return retryOutput;
@@ -78,6 +82,7 @@ export class AiExtractor {
     skippedPages: number[],
     droppedPages: number[],
     imageNumbers: number[],
+    photoNumbers: number[],
   ): Promise<ExtractOutput> {
     let imageFindings: unknown = null;
     let visionUsage: Usage | null = null;
@@ -102,12 +107,16 @@ export class AiExtractor {
       this.docType.schema,
     );
 
-    const warnings = this.runCheck(textResult.data);
+    // Added before the check, so the check can see it.
+    let data: unknown = textResult.data;
+    if (this.docType.separatePhotoPages) data = { ...textResult.data, photo_pages: photoNumbers };
+
+    const warnings = this.runCheck(data);
     if (droppedPages.length > 0) {
       warnings.push(this.cutWarning(droppedPages));
     }
     return {
-      data: textResult.data,
+      data,
       warnings,
       needs_review: warnings.length > 0,
       meta: {
@@ -120,6 +129,11 @@ export class AiExtractor {
         usage: { text: textResult.usage, vision: visionUsage },
       },
     };
+  }
+
+  private needsVision(page: InspectedPage): boolean {
+    if (this.docType.visionOnlyWithoutText) return !isReadableText(page.text);
+    return page.needsVision;
   }
 
   private cutWarning(droppedPages: number[]): string {

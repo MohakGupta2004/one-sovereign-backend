@@ -11,6 +11,8 @@ export type InspectedPage = {
 
 const MIN_TEXT_LENGTH = 20;
 const MAX_BAD_CHAR_RATIO = 0.05;
+// A photo page has only a header and captions. Longer pages are real content that mentions photos.
+const MAX_PHOTO_PAGE_TEXT_LENGTH = 600;
 
 type RawTextItem = {
   str?: string;
@@ -28,6 +30,22 @@ export function isReadableText(text: string): boolean {
     if (code < 32 || code === 0xfffd) badChars++;
   }
   return badChars / letters.length <= MAX_BAD_CHAR_RATIO;
+}
+
+// Page numbers of the photo pages. A photo page has an image, little text and a photo caption.
+// Later pages of a photo section often have no caption, so they count until a map or floor plan starts.
+export function photoPages(pages: InspectedPage[]): number[] {
+  const numbers: number[] = [];
+  let previousWasPhoto = false;
+  for (const page of pages) {
+    const isShort = page.text.trim().length < MAX_PHOTO_PAGE_TEXT_LENGTH;
+    const hasCaption = /photo|\bview of/i.test(page.text);
+    const continuesSection: boolean = previousWasPhoto && !/map|floor\s?plan/i.test(page.text);
+    const isPhoto: boolean = page.hasImage && isShort && (hasCaption || continuesSection);
+    if (isPhoto) numbers.push(page.number);
+    previousWasPhoto = isPhoto;
+  }
+  return numbers;
 }
 
 // Reads each page's text and tells if the page paints any image.

@@ -15,6 +15,10 @@ export type DocTypeConfig = {
   skipVisionRetry?: boolean;
   // Report the pages cut by maxPages in meta.dropped_pages and add a warning.
   warnWhenCut?: boolean;
+  // Send a page to vision only when its text is unreadable; images on it are ignored.
+  visionOnlyWithoutText?: boolean;
+  // Find photo pages in code, never send them to the AI, and add their numbers as data.photo_pages.
+  separatePhotoPages?: boolean;
   // Data-quality check on the extracted data. Returns warnings for a person to review.
   check?: (data: unknown) => string[];
 };
