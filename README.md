@@ -86,11 +86,13 @@ curl -s -X POST http://localhost:3000/api/v1/extract/application \
 
 ### `POST /api/v1/extract/:docType?case_id=<id>`
 
-AI retrieval for other document types. Body is the raw PDF bytes (same rules as the application route). Types that accept spreadsheets (`personal-net-worth`) also take the raw `.xlsx` file; it is sent to the text model as a file, with no page inspect or vision step. Supported `docType`: `credit-bureau`, `personal-net-worth`, `incorporation`.
+AI retrieval for other document types. Body is the raw PDF bytes (same rules as the application route). Types that accept spreadsheets (`personal-net-worth`) also take the raw `.xlsx` file; it is sent to the text model as a file, with no page inspect or vision step. Supported `docType`: `credit-bureau`, `personal-net-worth`, `incorporation`, `financial-statements`.
 
 The response and stored result also have `warnings` (string array): data-quality notes from a per-type check, e.g. for `personal-net-worth` when asset or liability rows do not add up to the stated totals, or the stated net worth is not assets minus liabilities. It is `[]` for types with no check. `needs_review` (boolean) is `true` whenever `warnings` is not empty: a person must look at that result before anyone relies on it. For `personal-net-worth` it is also set when no people or no asset rows were found, or when the statement prints no totals to check against. `meta.input` is `pdf` or `xlsx`.
 
 `incorporation` returns each company in the packet (name, number, directors, share classes) and every Central Securities Register row as a shareholder. Cancelled certificates have `is_current: false` and `transferred_to`; only `is_current: true` rows are current holders. `holder_type` is `person`, `company` or `trust`. Each share class has `total_issued` (the CSR's per-class total). It has no percent field: work it out from shares and the class `total_issued`. Its check puts these in `warnings` (and sets `needs_review`): a missing company name, number, director or register row; a shareholder class not in the authorized list; current holders not adding up to a class total; the same incorporation number on two companies.
+
+`financial-statements` returns the company name, accountant firm, report date, engagement type and one entry per year column (newest first) with the printed balance sheet and income figures. Brackets are negative, `-` is 0, a figure that is not printed is `null`. Its check warns on: no company name, no years, a year with no period end, total assets not equal to liabilities plus equity (±$1), or years not newest first. It does not decide which figure is the company's net worth.
 
 `personal-net-worth` returns the people on the statement (role `borrower`, `spouse` or `other`), the asset and liability rows, and the stated totals. It has no SIN field, so a SIN is never returned or stored. The `.xlsx` path sends the raw sheet (SIN included) to OpenAI because it cannot be masked first.
 
