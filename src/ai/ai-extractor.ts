@@ -5,12 +5,15 @@ import { maskSin } from "./mask-sin";
 import type { AiClient, Usage } from "./openai-client";
 import type { DocTypeConfig } from "./doc-types/types";
 
-export type FileKind = "pdf" | "xlsx";
+export type FileKind = "pdf" | "xlsx" | "docx";
 
 const MAX_ALL_PAGES = 20;
 const MIN_DUPLICATE_TEXT_LENGTH = 20;
 
-const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const OFFICE_MIME = {
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
 
 export type ExtractMeta = {
   input: FileKind;
@@ -44,7 +47,7 @@ export class AiExtractor {
   ) {}
 
   async extract(bytes: Uint8Array, kind: FileKind = "pdf"): Promise<ExtractOutput> {
-    if (kind === "xlsx") return this.extractSpreadsheet(bytes);
+    if (kind !== "pdf") return this.extractOfficeFile(bytes, kind);
 
     const inspectedPages = await this.inspector.inspect(bytes);
     // Found over all pages, so photo pages past the page limit are listed too.
@@ -189,13 +192,13 @@ export class AiExtractor {
     return false;
   }
 
-  // A spreadsheet goes straight to the text model as a file: no page inspect, cap or vision.
-  private async extractSpreadsheet(bytes: Uint8Array): Promise<ExtractOutput> {
+  // An office file goes straight to the text model as a file: no page inspect, cap or vision.
+  private async extractOfficeFile(bytes: Uint8Array, kind: "xlsx" | "docx"): Promise<ExtractOutput> {
     const result = await this.client.parseFile(
       this.config.TEXT_MODEL,
       bytes,
-      "document.xlsx",
-      XLSX_MIME,
+      `document.${kind}`,
+      OFFICE_MIME[kind],
       this.docType.systemPrompt,
       this.docType.schema,
     );
@@ -205,7 +208,7 @@ export class AiExtractor {
       warnings,
       needs_review: warnings.length > 0,
       meta: {
-        input: "xlsx",
+        input: kind,
         pages_sent: [],
         skipped_pages: [],
         dropped_pages: [],

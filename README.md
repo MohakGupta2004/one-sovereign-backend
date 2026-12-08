@@ -86,9 +86,9 @@ curl -s -X POST http://localhost:3000/api/v1/extract/application \
 
 ### `POST /api/v1/extract/:docType?case_id=<id>`
 
-AI retrieval for other document types. Body is the raw PDF bytes (same rules as the application route). Types that accept spreadsheets (`personal-net-worth`) also take the raw `.xlsx` file; it is sent to the text model as a file, with no page inspect or vision step. Supported `docType`: `credit-bureau`, `personal-net-worth`, `incorporation`, `financial-statements`, `purchase-sale`, `appraisal`.
+AI retrieval for other document types. Body is the raw PDF bytes (same rules as the application route). Types that accept office files (`personal-net-worth`, `bio`) also take a raw `.docx` or `.xlsx` file; it is sent to the text model as a file, with no page inspect or vision step. Only the text of a `.docx` is read, not images inside it. Supported `docType`: `credit-bureau`, `personal-net-worth`, `incorporation`, `financial-statements`, `purchase-sale`, `appraisal`, `bio`.
 
-The response and stored result also have `warnings` (string array): data-quality notes from a per-type check, e.g. for `personal-net-worth` when asset or liability rows do not add up to the stated totals, or the stated net worth is not assets minus liabilities. It is `[]` for types with no check. `needs_review` (boolean) is `true` whenever `warnings` is not empty: a person must look at that result before anyone relies on it. For `personal-net-worth` it is also set when no people or no asset rows were found, or when the statement prints no totals to check against. `meta.input` is `pdf` or `xlsx`.
+The response and stored result also have `warnings` (string array): data-quality notes from a per-type check, e.g. for `personal-net-worth` when asset or liability rows do not add up to the stated totals, or the stated net worth is not assets minus liabilities. It is `[]` for types with no check. `needs_review` (boolean) is `true` whenever `warnings` is not empty: a person must look at that result before anyone relies on it. For `personal-net-worth` it is also set when no people or no asset rows were found, or when the statement prints no totals to check against. `meta.input` is `pdf`, `docx` or `xlsx`.
 
 `incorporation` returns each company in the packet (name, number, directors, share classes) and every Central Securities Register row as a shareholder. Cancelled certificates have `is_current: false` and `transferred_to`; only `is_current: true` rows are current holders. `holder_type` is `person`, `company` or `trust`. Each share class has `total_issued` (the CSR's per-class total). It has no percent field: work it out from shares and the class `total_issued`. Its check puts these in `warnings` (and sets `needs_review`): a missing company name, number, director or register row; a shareholder class not in the authorized list; current holders not adding up to a class total; the same incorporation number on two companies.
 
@@ -102,9 +102,11 @@ The response and stored result also have `warnings` (string array): data-quality
 
 Appraisal pages almost all carry a logo or watermark, so it uses `visionOnlyWithoutText`: a page goes to vision only when its text is unreadable or missing, whether or not it has an image.
 
+`bio` reads an emailed bio, resume, written bio or company profile (PDF or `.docx`), e.g. `POST /api/v1/extract/bio?case_id=jas`. It returns `source_kind`, `people` (role, current job, education, businesses, past projects, summary) and `companies` (description, specialties, past projects, summary). Each past project is its own row. The schema has no phone or email fields. A PDF page goes to vision only when its text is unreadable, and only the first 6 pages are read. Its check warns on: no people and no companies, an empty summary, a project with no name and no address, and a summary with a $ figure beside "net worth", "income" or "beacon".
+
 Pipeline: pages with any image (except types with `visionOnlyWithoutText`), or with garbled/near-empty text (custom-font PDFs), go to the vision model as a small PDF, then the page text (SINs masked) plus those findings go to the text model. Only the first `maxPages` pages of each type are used, except types with `allPages` (`incorporation`), which send every page up to a hard cap of 20 and skip pages whose text exactly repeats an earlier page. `meta.skipped_pages` lists the skipped page numbers (`[]` when none). Repeats are removed before the cap; pages the cap still cuts are listed in `meta.dropped_pages` and add a warning. Types with `warnWhenCut` (such as `purchase-sale`, which reads only the first 16 pages) also list the pages they cut in `meta.dropped_pages` and add a warning that the page limit was hit. The result is returned and also kept in memory (lost on restart; use `bun run start`, not `dev`, when you want to list results).
 
-Errors: `missing_case_id` 400, `missing_file` 400, `invalid_file_type` 400 (not a PDF, or an xlsx sent to a type that does not accept it), `unknown_document_type` 404, `file_too_large` 413, `could_not_parse` 422, `ai_failed` 502, `ai_not_configured` 503.
+Errors: `missing_case_id` 400, `missing_file` 400, `invalid_file_type` 400 (not a PDF, an office file sent to a type that does not accept it, or a zip that is not docx or xlsx), `unknown_document_type` 404, `file_too_large` 413, `could_not_parse` 422, `ai_failed` 502, `ai_not_configured` 503.
 
 ### `GET /api/v1/results?case_id=<id>`
 
@@ -112,7 +114,7 @@ Lists stored AI results, optionally for one case.
 
 Env vars (put them in `.env`): `OPENAI_API_KEY` (optional, AI routes answer 503 without it), `TEXT_MODEL` (default `gpt-5-nano`), `VISION_MODEL` (default `gpt-5-mini`), `VISION_DETAIL` (`auto|low|high`, default `high`).
 
-Run a type over local samples: `bun run ai-samples credit-bureau` (reads the PDFs, and the `.xlsx` files for types that accept them, in `samples/credit-bureau/train` and `/test`, writes `samples/output/`).
+Run a type over local samples: `bun run ai-samples credit-bureau` (reads the PDFs, and the `.docx` / `.xlsx` files for types that accept them, in `samples/credit-bureau/train` and `/test`, writes `samples/output/`).
 
 ### `GET /api/v1/health`
 

@@ -10,7 +10,7 @@ import type { ResultStore } from "../store/result-store";
 
 const MESSAGES = {
   missing_file: "The request body is empty. Send the file as the raw request body.",
-  invalid_file_type: "The request body is not a supported file. Send a PDF (or an xlsx for types that accept spreadsheets).",
+  invalid_file_type: "The request body is not a supported file. Send a PDF (or a docx or xlsx for types that accept office files).",
   file_too_large: "The file is too large.",
   missing_case_id: "The case_id query parameter is required.",
   unknown_document_type: "This document type is not supported.",
@@ -23,13 +23,18 @@ type ErrorCode = keyof typeof MESSAGES;
 type Env = { Variables: { logger: PinoLogger } };
 
 // Content-Type is not trusted; only the file signature counts.
-function detectFileKind(bytes: Uint8Array, acceptsSpreadsheet: boolean): FileKind | null {
+function detectFileKind(bytes: Uint8Array, acceptsOfficeFiles: boolean): FileKind | null {
   const start = Array.from(bytes.subarray(0, 5));
   const pdfSignature = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
   const zipSignature = [0x50, 0x4b, 0x03, 0x04]; // PK\x03\x04
 
   if (pdfSignature.every((byte, i) => start[i] === byte)) return "pdf";
-  if (acceptsSpreadsheet && zipSignature.every((byte, i) => start[i] === byte)) return "xlsx";
+  if (!acceptsOfficeFiles || !zipSignature.every((byte, i) => start[i] === byte)) return null;
+
+  // docx and xlsx are both zips: the entry names (stored uncompressed) tell them apart.
+  const zip = Buffer.from(bytes);
+  if (zip.includes("word/document.xml")) return "docx";
+  if (zip.includes("xl/workbook.xml")) return "xlsx";
   return null;
 }
 
@@ -55,7 +60,7 @@ export function extractDocumentRoute(config: Config, store: ResultStore, client?
 
       const bytes = new Uint8Array(await c.req.arrayBuffer());
       if (bytes.length === 0) return fail(c, "missing_file", 400);
-      const kind = detectFileKind(bytes, docType.acceptsSpreadsheet === true);
+      const kind = detectFileKind(bytes, docType.acceptsOfficeFiles === true);
       if (!kind) return fail(c, "invalid_file_type", 400);
 
       const extractor = new AiExtractor(aiClient, config, docType);

@@ -9,8 +9,8 @@ export type DocTypeConfig = {
   skipDuplicatePages?: boolean;
   systemPrompt: string;
   schema: z.ZodObject;
-  // PNW can also arrive as the raw .xlsx template.
-  acceptsSpreadsheet?: boolean;
+  // Also accept .docx and .xlsx files (PNW template, Word bios).
+  acceptsOfficeFiles?: boolean;
   // Never resend every page to vision when the check has warnings (saves cost).
   skipVisionRetry?: boolean;
   // Report the pages cut by maxPages in meta.dropped_pages and add a warning.
