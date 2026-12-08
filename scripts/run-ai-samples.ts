@@ -38,7 +38,10 @@ for (const group of groups) {
     if (isXlsx && !docType.acceptsSpreadsheet) continue;
     const bytes = new Uint8Array(readFileSync(`${inputDir}/${file}`));
     const output = await extractor.extract(bytes, isXlsx ? "xlsx" : "pdf");
-    writeFileSync(`${outputDir}/${docTypeName}-${group}-${file}.json`, JSON.stringify(output, null, 2));
+    writeFileSync(
+      `${outputDir}/${docTypeName}-${group}-${file}.${config.VISION_MODEL}.json`,
+      JSON.stringify(output, null, 2),
+    );
     console.log(group, file, JSON.stringify(output.data), `needs_review=${output.needs_review}`, JSON.stringify(output.warnings), JSON.stringify(output.meta.usage));
   }
 }

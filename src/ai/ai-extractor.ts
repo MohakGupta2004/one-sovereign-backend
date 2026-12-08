@@ -16,7 +16,7 @@ export type ExtractMeta = {
   input: FileKind;
   pages_sent: number[];
   skipped_pages: number[];
-  // Pages cut by the page limit (only for allPages types). A person must check these.
+  // Pages cut by the page limit (allPages types, or types with warnWhenCut). A person must check these.
   dropped_pages: number[];
   image_pages: number[];
   models: { text: string; vision: string | null };
@@ -104,7 +104,7 @@ export class AiExtractor {
 
     const warnings = this.runCheck(textResult.data);
     if (droppedPages.length > 0) {
-      warnings.push(`Pages ${droppedPages.join(", ")} were not read because of the ${MAX_ALL_PAGES}-page limit.`);
+      warnings.push(this.cutWarning(droppedPages));
     }
     return {
       data: textResult.data,
@@ -122,11 +122,29 @@ export class AiExtractor {
     };
   }
 
+  private cutWarning(droppedPages: number[]): string {
+    if (this.docType.allPages) {
+      return `Pages ${droppedPages.join(", ")} were not read because of the ${MAX_ALL_PAGES}-page limit.`;
+    }
+    // Without allPages the cut pages are always one unbroken run at the end.
+    const first = droppedPages[0];
+    const last = droppedPages[droppedPages.length - 1];
+    const range = first === last ? `${first}` : `${first}–${last}`;
+    return `Pages ${range} were not read because of the ${this.docType.maxPages}-page limit.`;
+  }
+
   // Chooses which pages to send. Default: the first maxPages.
   // allPages: remove repeats first, then apply the hard cap, and report what the cap cut off.
   private pickPages(inspectedPages: InspectedPage[]): { pages: InspectedPage[]; skippedPages: number[]; droppedPages: number[] } {
     if (!this.docType.allPages) {
-      return { pages: inspectedPages.slice(0, this.docType.maxPages), skippedPages: [], droppedPages: [] };
+      const pages = inspectedPages.slice(0, this.docType.maxPages);
+      const droppedPages: number[] = [];
+      if (this.docType.warnWhenCut) {
+        for (const page of inspectedPages.slice(this.docType.maxPages)) {
+          droppedPages.push(page.number);
+        }
+      }
+      return { pages, skippedPages: [], droppedPages };
     }
 
     const keptPages: InspectedPage[] = [];
